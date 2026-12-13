@@ -2078,6 +2078,30 @@ module MCP
       assert_empty server.prompts
     end
 
+    ["2024-11-05", "2025-03-26"].each do |version|
+      test "rejected definitions leave the original registries usable on #{version}" do
+        server = Server.new(name: "test_server", configuration: Configuration.new(protocol_version: version))
+        server.define_prompt(name: "prompt", description: "original")
+        server.define_resource(uri: "defined://res", name: "original") do
+          [Resource::TextContents.new(uri: "defined://res", mime_type: "text/plain", text: "original")]
+        end
+
+        assert_raises(ArgumentError) { server.define_prompt(name: "prompt", title: "replacement") }
+        assert_raises(ArgumentError) { server.define_resource(uri: "defined://res", name: "new", title: "replacement") }
+        assert_raises(ArgumentError) do
+          server.define_resource_template(uri_template: "items://{id}", name: "item", title: "replacement")
+        end
+
+        assert_equal "original", server.prompts.fetch("prompt").description
+        assert_equal ["original"], server.resources.map(&:resource_name)
+        assert_empty server.resource_templates
+        response = server.handle(read_resource_request("defined://res"))
+        assert_equal "original", response.dig(:result, :contents, 0, :text)
+        server.define_resource_template(uri_template: "other://{id}", name: "other")
+        assert_equal 1, server.resource_templates.size
+      end
+    end
+
     test "#define_resource registers a resource served by auto-routing" do
       server = Server.new(name: "test_server")
       server.define_resource(uri: "defined://res", name: "defined", mime_type: "text/plain") do

@@ -393,9 +393,9 @@ module MCP
 
     def define_prompt(name: nil, title: nil, description: nil, arguments: [], meta: nil, &block)
       prompt = Prompt.define(name: name, title: title, description: description, arguments: arguments, meta: meta, &block)
+      validate!(prompts: @prompts.merge(prompt.name_value => prompt))
       @prompts[prompt.name_value] = prompt
-
-      validate!
+      nil
     end
 
     def define_resource(uri: nil, name: nil, title: nil, description: nil, icons: [], mime_type: nil, annotations: nil, size: nil, meta: nil, &block)
@@ -406,10 +406,10 @@ module MCP
       )
       ensure_required_members!([resource], :uri, :name)
       ensure_no_skill_file_collision!([resource.uri])
+      validate!(resources: @resources + [resource])
       @resources << resource
       @resource_index[resource.uri] = resource
-
-      validate!
+      nil
     end
 
     def define_resource_template(uri_template: nil, name: nil, title: nil, description: nil, icons: [], mime_type: nil, annotations: nil, meta: nil, &block)
@@ -419,9 +419,9 @@ module MCP
         &block
       )
       ensure_required_members!([resource_template], :uriTemplate, :name)
+      validate!(resource_templates: @resource_templates + [resource_template])
       @resource_templates << resource_template
-
-      validate!
+      nil
     end
 
     def resource_templates=(resource_templates)
@@ -769,7 +769,7 @@ module MCP
 
     private
 
-    def validate!(tools: @tools, prompts: @prompts)
+    def validate!(tools: @tools, prompts: @prompts, resources: @resources, resource_templates: @resource_templates)
       raise ArgumentError, "A tool must have a name to be registered. Pass `name:` or use `tool_name` to assign one." if tools.key?(nil)
 
       validate_skills_capabilities!(@capabilities)
@@ -796,7 +796,7 @@ module MCP
           raise ArgumentError, message
         end
 
-        primitive_titles = [tools.values, prompts.values, @resources, @resource_templates].flatten.map(&:title)
+        primitive_titles = [tools.values, prompts.values, resources, resource_templates].flatten.map(&:title)
 
         if primitive_titles.any?
           message = "Error occurred in #{primitive_titles.join(", ")}. `title` is not supported in protocol version 2025-03-26 or earlier"
