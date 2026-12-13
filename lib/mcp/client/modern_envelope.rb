@@ -19,7 +19,11 @@ module MCP
         meta_key = params.key?("_meta") ? "_meta" : :_meta
         meta = params[meta_key] || {}
 
-        stamped_meta = meta.merge(
+        stamped_meta = meta.except(
+          RequestEnvelope::PROTOCOL_VERSION_META_KEY,
+          RequestEnvelope::CLIENT_INFO_META_KEY,
+          RequestEnvelope::CLIENT_CAPABILITIES_META_KEY,
+        ).merge(
           RequestEnvelope::PROTOCOL_VERSION_META_KEY.to_sym => protocol_version,
           RequestEnvelope::CLIENT_INFO_META_KEY.to_sym => client_info,
           RequestEnvelope::CLIENT_CAPABILITIES_META_KEY.to_sym => capabilities,
