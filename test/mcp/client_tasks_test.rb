@@ -44,8 +44,8 @@ module MCP
       end
     end
 
-    def test_get_task_raises_validation_error_without_a_string_status
-      [nil, 1, ["working"]].each do |status|
+    def test_get_task_raises_validation_error_without_a_nonblank_string_status
+      [nil, 1, ["working"], "", " \t"].each do |status|
         transport = mock
         transport.expects(:send_request).returns(response_with(task_result(status))).once
 
@@ -53,6 +53,13 @@ module MCP
           Client.new(transport: transport).get_task(task_id: TASK_ID)
         end
       end
+    end
+
+    def test_get_task_preserves_an_unrecognized_status
+      transport = mock
+      transport.expects(:send_request).returns(response_with(task_result("queued"))).once
+
+      assert_equal("queued", Client.new(transport: transport).get_task(task_id: TASK_ID)["status"])
     end
 
     def test_wait_task_raises_validation_error_for_a_task_without_status
