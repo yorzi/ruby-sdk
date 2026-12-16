@@ -854,6 +854,10 @@ module MCP
 
         # A successful update resumed (or advanced) the task, so poll again immediately instead of waiting out the interval.
         sleep_with_cancellation(interval, cancellation) unless answered
+
+        if deadline && Process.clock_gettime(Process::CLOCK_MONOTONIC) >= deadline
+          raise TaskTimeoutError.new("Task #{task_id} did not finish within #{timeout} seconds", task: task)
+        end
       end
     end
 

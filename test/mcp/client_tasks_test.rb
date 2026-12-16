@@ -122,6 +122,16 @@ module MCP
       assert_equal("working", error.task["status"])
     end
 
+    def test_wait_task_sends_no_poll_after_the_wait_spends_its_timeout
+      transport = mock
+      transport.expects(:send_request).once.returns(response_with(task_result("working", "pollIntervalMs" => 60_000)))
+
+      error = assert_raises(Client::TaskTimeoutError) do
+        Client.new(transport: transport).wait_task(task_id: TASK_ID, timeout: 0.05)
+      end
+      assert_equal("working", error.task["status"])
+    end
+
     def test_wait_task_raises_task_failed_error_with_the_json_rpc_error
       transport = mock
       transport.expects(:send_request).returns(
