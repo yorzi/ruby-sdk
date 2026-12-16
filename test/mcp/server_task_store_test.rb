@@ -97,6 +97,30 @@ module MCP
       assert_equal JSON.parse(JSON.generate(here)), JSON.parse(JSON.generate(there))
     end
 
+    test "another server answers tasks/get for a task whose polling interval was configured as a whole Float" do
+      first = build_server(task_poll_interval_ms: 5.0 * 1000)
+      task_id = first.handle(tool_call(text: "hello")).dig(:result, :taskId)
+
+      here = first.handle(tasks_request(Methods::TASKS_GET, task_id: task_id))[:result]
+      there = @second.handle(tasks_request(Methods::TASKS_GET, task_id: task_id))
+
+      assert_nil there[:error]
+      assert_equal 5000, there.dig(:result, :pollIntervalMs)
+      assert_equal JSON.parse(JSON.generate(here)), JSON.parse(JSON.generate(there[:result]))
+    end
+
+    test "another server answers tasks/get for a task whose retention was configured as a whole Float" do
+      first = build_server(task_ttl_ms: 60.0 * 1000)
+      task_id = first.handle(tool_call(text: "hello")).dig(:result, :taskId)
+
+      here = first.handle(tasks_request(Methods::TASKS_GET, task_id: task_id))[:result]
+      there = @second.handle(tasks_request(Methods::TASKS_GET, task_id: task_id))
+
+      assert_nil there[:error]
+      assert_equal 60_000, there.dig(:result, :ttlMs)
+      assert_equal JSON.parse(JSON.generate(here)), JSON.parse(JSON.generate(there[:result]))
+    end
+
     test "the record is written before the CreateTaskResult returns and again after each change" do
       executor = GatedExecutor.new
       first = build_server(executor: executor)

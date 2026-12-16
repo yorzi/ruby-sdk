@@ -86,8 +86,8 @@ module MCP
         @store = store || TaskRegistry::InMemory.new
         @executor = executor || TaskExecutor::Thread.new
         @exception_reporter = exception_reporter || ->(_exception, _context) {}
-        @ttl_ms = ttl_ms
-        @poll_interval_ms = poll_interval_ms
+        @ttl_ms = whole_milliseconds(ttl_ms)
+        @poll_interval_ms = whole_milliseconds(poll_interval_ms)
         @max_tasks = max_tasks
         @create_mutex = Mutex.new
         # Work handed to the executor that has not ended. It outlives the task's place in the store when the task
@@ -235,6 +235,12 @@ module MCP
       end
 
       private
+
+      # A whole Float, such as `5.0 * 1000`, is held as the Integer that the tasks extension sends and a task record carries,
+      # so a task configured with it can be read back from its record by another process.
+      def whole_milliseconds(value)
+        value.is_a?(Float) && (value % 1).zero? ? value.to_i : value
+      end
 
       def cancel(task)
         emit_status_change(task) if task.cancel!("The task was cancelled by request.")

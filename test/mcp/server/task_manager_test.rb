@@ -21,6 +21,14 @@ module MCP
         assert_same task, @manager.get_task(task_id: task.task_id)
       end
 
+      test "create_task keeps timing that is not a whole number of milliseconds as it was configured" do
+        manager = TaskManager.new(executor: TaskExecutor::Synchronous.new, ttl_ms: nil, poll_interval_ms: 2500.5)
+        task = manager.create_task(method: Methods::TOOLS_CALL) { |_task| {} }
+
+        assert_nil task.ttl_ms
+        assert_equal 2500.5, task.poll_interval_ms
+      end
+
       test "task ids are UUIDs" do
         task = @manager.create_task(method: Methods::TOOLS_CALL) { |_task| {} }
         assert_match(/\A\h{8}-\h{4}-\h{4}-\h{4}-\h{12}\z/, task.task_id)
