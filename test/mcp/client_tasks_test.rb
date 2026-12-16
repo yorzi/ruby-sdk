@@ -44,6 +44,26 @@ module MCP
       end
     end
 
+    def test_get_task_raises_validation_error_without_a_string_status
+      [nil, 1, ["working"]].each do |status|
+        transport = mock
+        transport.expects(:send_request).returns(response_with(task_result(status))).once
+
+        assert_raises(Client::ValidationError, "status #{status.inspect}") do
+          Client.new(transport: transport).get_task(task_id: TASK_ID)
+        end
+      end
+    end
+
+    def test_wait_task_raises_validation_error_for_a_task_without_status
+      transport = mock
+      transport.expects(:send_request).returns(response_with(task_result("working").reject { |key, _| key == "status" })).once
+      client = Client.new(transport: transport)
+      client.expects(:sleep).never
+
+      assert_raises(Client::ValidationError) { client.wait_task(task_id: TASK_ID) }
+    end
+
     def test_cancel_task_sends_tasks_cancel_and_returns_the_ack
       transport = mock
       transport.expects(:send_request).with do |args|

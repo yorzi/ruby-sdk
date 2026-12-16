@@ -752,6 +752,7 @@ module MCP
     # @param cancellation [MCP::Cancellation, nil] Optional cancellation token.
     # @return [Hash] The `GetTaskResult` (string keys).
     # @raise [ServerError] If the server returns a JSON-RPC error (`-32602` for an unknown or expired task).
+    # @raise [ValidationError] If the response `result` is missing or not a Hash, or has no String `status`.
     def get_task(task_id:, meta: nil, cancellation: nil)
       response = request(
         method: Methods::TASKS_GET,
@@ -761,6 +762,7 @@ module MCP
       )
       result = response.is_a?(Hash) ? response["result"] : nil
       raise ValidationError, "Response validation failed: missing or invalid `result`" unless result.is_a?(Hash)
+      raise ValidationError, "Response validation failed: missing or invalid `status`" unless result["status"].is_a?(String)
 
       result
     end
