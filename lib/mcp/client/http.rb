@@ -338,7 +338,7 @@ module MCP
       # sent back to the server as the JSON-RPC `result`.
       # The handler may raise `MCP::Client::ServerRequestError` to answer with a specific JSON-RPC error code.
       # Requests for methods without a registered handler are answered with a JSON-RPC "method not found" (-32601) error.
-      # Registering a handler opens a standalone GET SSE listening stream (once connected), since servers send requests
+      # On a legacy connection, registering a handler opens a standalone GET SSE listening stream, since servers send requests
       # that are not tied to a client request on that stream - matching the TypeScript and Python SDK clients,
       # which start listening after the `initialize` handshake.
       # https://modelcontextprotocol.io/specification/2025-11-25/basic/transports#listening-for-messages-from-the-server
@@ -346,7 +346,7 @@ module MCP
         raise ArgumentError, "A handler block is required" unless handler
 
         @server_request_handlers[method.to_s] = handler
-        start_listening if connected?
+        start_listening if connected? && !modern?
       end
 
       # Performs the MCP `initialize` handshake: sends an `initialize` request

@@ -3041,6 +3041,16 @@ module MCP
         assert_equal("2026-07-28", client.protocol_version)
       end
 
+      def test_registering_a_server_request_handler_after_discovery_does_not_start_a_get_listener
+        stub_discover
+        client.connect(mode: :modern)
+        client.expects(:start_listening).never
+
+        client.on_server_request("ping") { {} }
+      ensure
+        client.close
+      end
+
       def test_modern_requests_carry_the_envelope_and_matching_header
         stub_discover
         client.connect(
