@@ -2218,6 +2218,28 @@ module MCP
           refute_includes(error.message, "a" * (Flow::METADATA_URL_MAX_LENGTH - 3))
         end
 
+        def test_run_summarizes_registration_response_errors_without_the_faraday_message
+          stub_request(:post, "#{@auth_base}/register").to_raise(Faraday::ServerError.new("request details", { status: 503 }))
+
+          error = assert_raises(Flow::AuthorizationError) do
+            Flow.new(provider: build_legacy_discovery_provider({})).run!(server_url: @server_url, resource_metadata_url: @prm_url)
+          end
+
+          assert_equal "Dynamic client registration failed: Faraday::ServerError (HTTP 503).", error.message
+        end
+
+        def test_run_summarizes_metadata_response_errors_without_the_faraday_message
+          stub_request(:get, @prm_url).to_raise(Faraday::ServerError.new("request details", { status: 503 }))
+          stub_request(:get, "https://srv.example.com/.well-known/oauth-protected-resource").to_return(status: 404)
+
+          error = assert_raises(Flow::MetadataUnreachableError) do
+            Flow.new(provider: build_legacy_discovery_provider({})).run!(server_url: @server_url, resource_metadata_url: @prm_url)
+          end
+
+          assert_includes(error.message, "GET #{@prm_url} raised Faraday::ServerError (HTTP 503)")
+          refute_includes(error.message, "request details")
+        end
+
         def test_run_bounds_the_transport_error_message_in_the_discovery_error
           # A caller-supplied client can raise with server-chosen text in the message (Faraday's `raise_error` middleware repeats
           # the status line and the request URL), so it is bounded like the parser's message.

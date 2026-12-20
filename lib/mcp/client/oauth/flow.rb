@@ -786,8 +786,13 @@ module MCP
             response = begin
               http_get(url)
             rescue Faraday::Error => e
-              detail = bounded_diagnostic(e.message, limit: METADATA_DIAGNOSTIC_MAX_LENGTH)
-              failures << "GET #{reported_url(url)} raised #{[e.class, detail].compact.join(": ")}"
+              summary = if e.response
+                Discovery.failure_summary(e)
+              else
+                detail = bounded_diagnostic(e.message, limit: METADATA_DIAGNOSTIC_MAX_LENGTH)
+                [e.class, detail].compact.join(": ")
+              end
+              failures << "GET #{reported_url(url)} raised #{summary}"
               inconclusive = true
               next
             end
@@ -999,7 +1004,7 @@ module MCP
             http_post_json(registration_endpoint, registration_client_metadata)
           rescue Faraday::Error => e
             raise AuthorizationError,
-              "Dynamic client registration failed: #{e.class}: #{e.message}."
+              "Dynamic client registration failed: #{Discovery.failure_summary(e)}."
           end
 
           if response.status < 200 || response.status >= 300
