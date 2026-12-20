@@ -341,6 +341,26 @@ module MCP
       )
     end
 
+    test "only an object declares the tasks extension" do
+      [false, true, 0, "false", []].each do |value|
+        refute Tasks.declared_by_client?(extensions: { Tasks::EXTENSION_ID.to_sym => value })
+      end
+      assert Tasks.declared_by_client?("extensions" => { Tasks::EXTENSION_ID => {} })
+    end
+
+    test "a non-object tasks declaration cannot elect a task or access tasks/get" do
+      capabilities = { extensions: { Tasks::EXTENSION_ID => true } }
+      request = tool_call(text: "sync", capabilities: capabilities)
+      required = build_server(tools: [@echo_tool], augmentation: ->(_request) { :required })
+
+      assert_equal "complete", @server.handle(request).dig(:result, :resultType)
+      assert_equal(-32021, required.handle(request).dig(:error, :code))
+
+      response = @server.handle(modern_request(Methods::TASKS_GET, { taskId: "x" }, capabilities: capabilities))
+      assert_equal(-32021, response.dig(:error, :code))
+      assert_equal TASKS_CAPABILITY, response.dig(:error, :data, :requiredCapabilities)
+    end
+
     test "tools/call from a non-declaring client runs synchronously" do
       response = @server.handle(
         modern_request(Methods::TOOLS_CALL, { name: "echo", arguments: { text: "sync" } }, capabilities: {}),

@@ -46,7 +46,7 @@ module MCP
         extensions = client_capabilities[:extensions] || client_capabilities["extensions"]
         return false unless extensions.is_a?(Hash)
 
-        !(extensions[EXTENSION_ID] || extensions[EXTENSION_ID.to_sym]).nil?
+        (extensions[EXTENSION_ID] || extensions[EXTENSION_ID.to_sym]).is_a?(Hash)
       end
 
       # Whether a client-visible result Hash is a `CreateTaskResult`. Tolerates symbol or string keys so it works
