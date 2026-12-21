@@ -1,5 +1,6 @@
 # frozen_string_literal: true
 
+require "io/wait"
 require "json"
 require "open3"
 require "securerandom"
@@ -459,7 +460,7 @@ module MCP
 
         deadline = @read_timeout && Process.clock_gettime(Process::CLOCK_MONOTONIC) + @read_timeout
         loop do
-          ensure_running!
+          ensure_running!(reading: true)
           wait_for_readable!(method, params, deadline) if deadline
           line = read_line(method, params)
           raise_connection_error!(method, params) if line.nil?
@@ -523,8 +524,12 @@ module MCP
         (id.is_a?(String) && id.valid_encoding?) || (id.is_a?(Float) && id.finite?)
       end
 
-      def ensure_running!
+      def ensure_running!(reading: false)
         return if @wait_thread.alive?
+
+        # A child can flush its last reply and exit before we read it. Never wait for
+        # another process that inherited the write end of an otherwise empty pipe.
+        return if reading && @stdout.wait_readable(0) && !@stdout.eof?
 
         raise RequestHandlerError.new(
           "Server process has exited",

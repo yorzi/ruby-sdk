@@ -2,6 +2,7 @@
 
 require "test_helper"
 require "json"
+require "rbconfig"
 require "mcp/client"
 require "mcp/client/stdio"
 require "mcp/client/tool"
@@ -554,6 +555,63 @@ module MCP
         stdout_write.close
       end
 
+      def test_reads_the_final_response_after_the_server_exits
+        [:legacy, :modern].each do |mode|
+          server = <<~RUBY
+            STDOUT.sync = true
+            init = JSON.parse(STDIN.gets)
+            if init["method"] == "initialize"
+              puts JSON.generate(jsonrpc: "2.0", id: init["id"], result: #{handshake_result.inspect})
+              STDIN.gets
+            else
+              puts JSON.generate(jsonrpc: "2.0", id: init["id"], result: { supportedVersions: ["2026-07-28"] })
+            end
+            request = JSON.parse(STDIN.gets)
+            puts JSON.generate(jsonrpc: "2.0", method: "notifications/message") if init["method"] == "server/discover"
+            puts JSON.generate(jsonrpc: "2.0", id: request["id"], result: { content: [] })
+          RUBY
+          transport = Stdio.new(command: RbConfig.ruby, args: ["-rjson", "-e", server], read_timeout: 5)
+          transport.connect(mode: mode)
+          request = { jsonrpc: "2.0", id: "final", method: "tools/call", params: { name: "last" } }
+          response = transport.send_request(request: request) do
+            waiter = transport.instance_variable_get(:@wait_thread)
+            assert waiter.join(5)
+            assert_predicate waiter.value, :success?
+          end
+
+          assert_equal({ "content" => [] }, response["result"])
+          error = assert_raises(RequestHandlerError) { transport.send_request(request: request) }
+          assert_equal("Server process has exited", error.message)
+        ensure
+          transport&.close
+        end
+      end
+
+      def test_exited_server_with_empty_stdout_fails_even_if_another_writer_keeps_the_pipe_open
+        [true, false].each do |keep_open|
+          done = Queue.new
+          server = lambda do |requests, frames|
+            answer_handshake(requests, frames)
+            requests.gets
+            frames.close unless keep_open
+            done << true
+          end
+
+          with_scripted_server(server, read_timeout: nil) do |transport|
+            transport.connect
+            error = assert_raises(RequestHandlerError) do
+              Timeout.timeout(2) do
+                transport.send_request(request: { jsonrpc: "2.0", id: "empty", method: "ping" }) do
+                  done.pop
+                  transport.instance_variable_get(:@wait_thread).stubs(:alive?).returns(false)
+                end
+              end
+            end
+            assert_equal("Server process has exited", error.message)
+          end
+        end
+      end
+
       def test_send_request_raises_error_when_process_exits
         stdin_read, stdin_write = IO.pipe
         stdout_read, stdout_write = IO.pipe
@@ -569,12 +627,15 @@ module MCP
         transport = Stdio.new(command: "ruby", args: ["server.rb"])
         transport.start
 
+        # Pending output can answer an earlier request, but it cannot make a new write safe.
+        stdout_write.puts('{"jsonrpc":"2.0","method":"notifications/message"}')
         error = assert_raises(RequestHandlerError) do
           transport.connect
         end
 
         assert_equal("Server process has exited", error.message)
         assert_equal(:internal_error, error.error_type)
+        refute stdin_read.wait_readable(0)
       ensure
         stdin_read.close
         stdin_write.close
