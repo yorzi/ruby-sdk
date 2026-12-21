@@ -2963,7 +2963,7 @@ module MCP
         stub_request(:post, url).to_return(
           status: 200,
           headers: { "Content-Type" => "application/json", "Mcp-Session-Id" => "session-abc" },
-          body: { jsonrpc: "2.0", id: "x" }.to_json,
+          body: ->(request) { { jsonrpc: "2.0", id: JSON.parse(request.body)["id"] }.to_json },
         )
 
         error = assert_raises(RequestHandlerError) do
@@ -3302,6 +3302,48 @@ module MCP
 
           assert_includes(error.message, "not a valid JSON-RPC 2.0 message")
           assert_equal(:parse_error, error.error_type)
+        end
+      end
+
+      def test_rejects_a_json_response_with_another_request_id
+        [{ result: { tools: [] } }, { error: { code: -32600, message: "Invalid request" } }].each do |payload|
+          json = { jsonrpc: "2.0", id: "other" }.merge(payload).to_json
+          [json, JSON.parse(json)].each do |body|
+            stubs = Faraday::Adapter::Test::Stubs.new do |stub|
+              stub.post("/") { [200, { "Content-Type" => "application/json" }, body] }
+            end
+            transport = HTTP.new(url: url) { |faraday| faraday.adapter(:test, stubs) }
+
+            error = assert_raises(RequestHandlerError) do
+              transport.send_request(request: { jsonrpc: "2.0", id: "expected", method: "tools/list" })
+            end
+            assert_equal(:parse_error, error.error_type)
+            assert_equal({ method: "tools/list", params: nil }, error.request)
+          end
+        end
+      end
+
+      def test_another_request_id_cannot_establish_a_session
+        stub_request(:post, url).to_return(
+          status: 200,
+          headers: { "Content-Type" => "application/json", "Mcp-Session-Id" => "other-session" },
+          body: { jsonrpc: "2.0", id: "other", result: { protocolVersion: "2025-11-25" } }.to_json,
+        )
+
+        error = assert_raises(RequestHandlerError) do
+          client.send_request(request: { jsonrpc: "2.0", id: "expected", method: "initialize" })
+        end
+        assert_equal(:parse_error, error.error_type)
+        assert_nil(client.session_id)
+        assert_nil(client.protocol_version)
+      end
+
+      def test_json_response_accepts_a_matching_id_or_an_error_without_a_known_id
+        [{ id: 0, result: {} }, { id: nil, error: { code: -32600 } }, { error: { code: -32600 } }].each do |payload|
+          body = { jsonrpc: "2.0" }.merge(payload).to_json
+          stub_request(:post, url).to_return(status: 200, headers: { "Content-Type" => "application/json" }, body: body)
+
+          assert_equal(JSON.parse(body), client.send_request(request: { jsonrpc: "2.0", id: 0, method: "ping" }))
         end
       end
 

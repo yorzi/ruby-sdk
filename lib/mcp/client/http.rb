@@ -468,7 +468,7 @@ module MCP
 
           # Every way a response arrives (JSON body, SSE event, resumed stream) ends here. Checked before
           # anything is learned from the body, and only for a request: a notification awaits no response.
-          reject_invalid_response!(body, method, params) if request_id
+          reject_invalid_response!(body, request_id, method, params) if request_id
 
           capture_session_info(method, response ? response.headers : stream.response_headers, body)
           capture_mcp_param_declarations(method, params, body)
@@ -1324,12 +1324,22 @@ module MCP
       # A response is a JSON object whose `jsonrpc` is exactly "2.0". No body at all (202, or an empty 200)
       # is not a message and is left to the caller as before; a JSON `null` body parses to the same `nil`.
       # The received value is left out of the message because it can be any JSON value.
-      def reject_invalid_response!(body, method, params)
+      def reject_invalid_response!(body, request_id, method, params)
         return if body.nil?
-        return if body.is_a?(Hash) && JsonRpcHandler.valid_version?(body["jsonrpc"])
+
+        unless body.is_a?(Hash) && JsonRpcHandler.valid_version?(body["jsonrpc"])
+          raise RequestHandlerError.new(
+            'Server response is not a valid JSON-RPC 2.0 message: "jsonrpc" must be "2.0"',
+            { method: method, params: params },
+            error_type: :parse_error,
+          )
+        end
+
+        # A server that could not read the request id can still return an error without one.
+        return if body["id"].nil? || body["id"] == request_id
 
         raise RequestHandlerError.new(
-          'Server response is not a valid JSON-RPC 2.0 message: "jsonrpc" must be "2.0"',
+          "Server response id does not match the request id",
           { method: method, params: params },
           error_type: :parse_error,
         )
